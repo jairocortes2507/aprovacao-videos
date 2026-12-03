@@ -183,8 +183,12 @@ window.addEventListener("hashchange", () => { const h = location.hash.replace("#
 async function carregarTudo(avisar) {
   await Promise.all(CANAIS.map(async c => {
     try {
-      const [r, rf] = await Promise.all([
-        api(`/repos/${DONO}/${c.repo}/issues?state=open&per_page=100`),
+      // passou de 100 issues abertas: lê todas as páginas (a agenda do Rabisco é antiga e caía na página 2, 03/12)
+      const paginas = async () => { let tudo = [];
+        for (let p = 1; p <= 5; p++) { const pg = await (await api(`/repos/${DONO}/${c.repo}/issues?state=open&per_page=100&page=${p}`)).json();
+          tudo = tudo.concat(pg); if (pg.length < 100) break; }
+        return tudo; };
+      const [todas, rf] = await Promise.all([paginas(),
         api(`/repos/${DONO}/${c.repo}/contents/fila/fila.json`, { headers: { Accept: "application/vnd.github.raw" } }).catch(() => null)]);
       const fila = {};   // a fila é quem manda: etiqueta antiga na issue não conta (19/11)
       if (rf) try { (await rf.json()).videos.forEach(v => fila[v.id] = v.status); } catch (e) {}
@@ -195,7 +199,6 @@ async function carregarTudo(avisar) {
         if (nomes.includes("piloto")) return recente(i);
         return nomes.includes("aguardando-aprovacao") && !nomes.includes("aprovado");
       };
-      const todas = await r.json();
       const ag = todas.find(i => /Agenda de publica/.test(i.title));
       agendas[c.id] = ag ? { corpo: ag.body || "", url: ag.html_url } : null;
       const lista = todas.filter(i => !i.pull_request && pendente(i));
